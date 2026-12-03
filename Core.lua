@@ -9,6 +9,16 @@ local L = {
 	quests = "quests",
 	optionName = "Show in the quest log",
 	optionTooltip = "Shows the total XP and gold of the quests ready to turn in at the top of the quest log.\n\nOff: the line leaves right away. After a /reload with it off, the addon doesn't touch the quest log at all.",
+	headerOptionName = "XP next to each zone",
+	headerOptionTooltip = "Next to the + / - of each zone in the quest log, the XP of its quests that are ready to turn in.",
+	of = "of",
+	combat = "The options can't be opened in combat. Try again after the fight.",
+	noOptions = "This game version has no options panel for addons.",
+	rightClick = "Right-click: options",
+	summaryTotalName = "Total in the summary",
+	summaryTotalTooltip = "At the top of the quest log, \"ready / total\": the quests, XP and gold ready to turn in, and in grey those of all your quests.",
+	zoneTotalName = "Total of each zone",
+	zoneTotalTooltip = "Next to each zone, \"ready / total\": the XP of its ready quests and, in grey, of all its quests. Zones with nothing ready show their total.",
 }
 if GetLocale() == "ptBR" then
 	L.label = "Prontas para entregar"
@@ -16,6 +26,16 @@ if GetLocale() == "ptBR" then
 	L.quests = "missões"
 	L.optionName = "Mostrar no registro de missões"
 	L.optionTooltip = "Mostra o total de XP e ouro das missões prontas para entregar no topo do registro de missões.\n\nDesligado: a linha sai na hora. Depois de um /reload com a opção desligada, o addon não mexe mais no registro de missões."
+	L.headerOptionName = "XP ao lado de cada zona"
+	L.headerOptionTooltip = "Ao lado do + / - de cada zona do registro de missões, a XP das missões dessa zona que estão prontas para entregar."
+	L.of = "de"
+	L.combat = "As opções não podem ser abertas em combate. Tente de novo depois da luta."
+	L.noOptions = "Esta versão do jogo não tem painel de opções para addons."
+	L.rightClick = "Botão direito: opções"
+	L.summaryTotalName = "Total no resumo"
+	L.summaryTotalTooltip = "No topo do registro de missões, \"prontas / total\": as missões, a XP e o ouro prontos para entregar e, em cinza, os de todas as suas missões."
+	L.zoneTotalName = "Total de cada zona"
+	L.zoneTotalTooltip = "Ao lado de cada zona, \"prontas / total\": a XP das missões prontas e, em cinza, de todas as missões dela. Zonas sem nada pronto mostram o total."
 end
 
 local function Call(fn, ...)
@@ -29,29 +49,60 @@ local function IsReady(questID)
 	return Call(C_QuestLog.IsComplete, questID) and true or false
 end
 
--- totals over the whole log (ignores the search box filter), plus each quest
--- in log order: { title, level, xp, money }
+-- One pass over the whole log (ignores the search box filter and collapsed zones):
+--   count, xp, money   the ready quests
+--   pending            a ready quest's rewards aren't loaded yet
+--   list               each ready quest in log order: { title, level, xp, money }
+--   allCount, allXP, allMoney   every quest in the log, ready or not
+--   byHeader[header's log index] = { xp, money, readyXP, readyMoney, ready }
 local function Collect()
 	local count, xp, money, pending = 0, 0, 0, false
-	local list = {}
+	local allCount, allXP, allMoney = 0, 0, 0
+	local list, byHeader = {}, {}
+	local header
 	local numEntries = Call(C_QuestLog.GetNumQuestLogEntries) or 0
 	for index = 1, numEntries do
 		local info = Call(C_QuestLog.GetInfo, index)
 		local questID = info and info.questID
-		if questID and questID > 0 and not info.isHeader and not info.isHidden and IsReady(questID) then
-			count = count + 1
+		if info and info.isHeader then
+			header = info.questLogIndex or index
+		elseif questID and questID > 0 and not info.isHidden and not info.isTask then
+			local ready = IsReady(questID)
 			if HaveQuestRewardData and not Call(HaveQuestRewardData, questID) then
-				pending = true
+				if ready then pending = true end
 				Call(C_QuestLog.RequestLoadQuestByID, questID)
 			end
 			local questXP = Call(GetQuestLogRewardXP, questID) or 0
 			local questMoney = Call(GetQuestLogRewardMoney, questID) or 0
-			xp = xp + questXP
-			money = money + questMoney
-			table.insert(list, { title = info.title or ("#" .. questID), level = info.level, xp = questXP, money = questMoney })
+			allCount = allCount + 1
+			allXP = allXP + questXP
+			allMoney = allMoney + questMoney
+
+			local sums
+			if header then
+				sums = byHeader[header] or { xp = 0, money = 0, readyXP = 0, readyMoney = 0, ready = 0 }
+				sums.xp = sums.xp + questXP
+				sums.money = sums.money + questMoney
+				byHeader[header] = sums
+			end
+
+			if ready then
+				count = count + 1
+				xp = xp + questXP
+				money = money + questMoney
+				table.insert(list, { title = info.title or ("#" .. questID), level = info.level, xp = questXP, money = questMoney })
+				if sums then
+					sums.ready = sums.ready + 1
+					sums.readyXP = sums.readyXP + questXP
+					sums.readyMoney = sums.readyMoney + questMoney
+				end
+			end
 		end
 	end
-	return count, xp, money, pending, list
+	return {
+		count = count, xp = xp, money = money, pending = pending, list = list,
+		allCount = allCount, allXP = allXP, allMoney = allMoney, byHeader = byHeader,
+	}
 end
 
 local function FormatMoney(copper)
@@ -70,12 +121,14 @@ end
 -- With the option off at login nothing is created or hooked.
 --------------------------------------------------------------------------------
 
-local ROW_HEIGHT = 40
+local ROW_HEIGHT = 40       -- label + ready values
+local ROW_HEIGHT_TOTAL = 58 -- plus the grey "all quests" row
 
 local line      -- our row, above the search box
 local hooked    -- hooksecurefunc can't be undone; the hook does nothing while disabled
 local enabled = false
 local original  -- the scroll frame's own anchors, to put back exactly
+local shifted = 0 -- how far the list is moved down now
 
 local function SaveAnchors(frame)
 	local points = {}
@@ -85,7 +138,8 @@ end
 
 -- shift = 0 puts the list back where Blizzard had it
 local function ShiftList(shift)
-	if not original then return end
+	if not original or shift == shifted then return end
+	shifted = shift
 	local scroll = QuestScrollFrame
 	scroll:ClearAllPoints()
 	for _, p in ipairs(original) do
@@ -106,10 +160,10 @@ local function Rewards(xp, money, empty)
 	return table.concat(parts, "   ")
 end
 
--- the finished quests, each with its own rewards; to the left of the row, over the map
+-- the finished quests, each with its own rewards, and the right-click hint;
+-- to the left of the row, over the map
 local function ShowTooltip()
-	local quests = line.quests
-	if not quests or #quests == 0 then return end
+	local quests = line.quests or {}
 	GameTooltip:SetOwner(line, "ANCHOR_NONE")
 	GameTooltip:ClearAllPoints()
 	GameTooltip:SetPoint("TOPRIGHT", line, "TOPLEFT", -8, 0)
@@ -119,21 +173,167 @@ local function ShowTooltip()
 		local title = q.level and ("[%d] %s"):format(q.level, q.title) or q.title
 		GameTooltip:AddDoubleLine(title, Rewards(q.xp, q.money, ""), color.r, color.g, color.b, 1, 1, 1)
 	end
+	if #quests > 0 then GameTooltip:AddLine(" ") end
+	GameTooltip:AddLine(L.rightClick, 0.5, 0.8, 1)
 	GameTooltip:Show()
+end
+
+local OpenOptions -- defined with the options panel, below
+
+--------------------------------------------------------------------------------
+-- XP next to each zone header. The headers are Blizzard's pooled buttons, so
+-- nothing is put on them: our labels live in our own frame (laid over the
+-- list, clipping to it, hiding with it) and are only anchored next to each
+-- header's + / -. No Blizzard code goes through the scroll frame's children.
+--------------------------------------------------------------------------------
+
+local overlay           -- our frame over the quest list
+local headerLabels = {} -- reused font strings, one per zone shown
+
+local function HeaderLabel(i)
+	local fs = headerLabels[i]
+	if not fs then
+		fs = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		fs:SetJustifyH("RIGHT")
+		fs:SetWordWrap(false)
+		headerLabels[i] = fs
+	end
+	return fs
+end
+
+local function HideHeaderLabels()
+	for _, fs in ipairs(headerLabels) do
+		fs:Hide()
+		fs:ClearAllPoints()
+	end
+end
+
+-- room between the zone name and the + / - (ButtonText starts 8 px in, the button sits 6 px from the right)
+local function Fits(header, collapse, fs)
+	local title = header.ButtonText
+	if not title then return true end
+	local titleWidth = title.GetUnboundedStringWidth and title:GetUnboundedStringWidth() or title:GetStringWidth()
+	local room = header:GetWidth() - 8 - 6 - collapse:GetWidth() - 6
+	return titleWidth + 8 + fs:GetStringWidth() <= room
+end
+
+local GREY = "|cff9d9d9d"
+
+-- "ready / total", the total part in grey (same look at the top and next to the zones)
+local function XPPair(ready, total)
+	return FormatNumber(ready) .. GREY .. " / " .. FormatNumber(total) .. " XP|r"
+end
+local function MoneyPair(ready, total)
+	return FormatMoney(ready) .. GREY .. " / " .. FormatMoney(total) .. "|r"
+end
+
+-- what to show next to a zone, longest first (the first that fits wins):
+-- ready part in white, the zone's total in grey; gold when its quests give no XP.
+-- Without the total option: only the ready part, and nothing for zones with nothing ready.
+local function HeaderTexts(sums)
+	if not TurnInTotalsDB.showZoneTotal then
+		if sums.ready == 0 then return nil end
+		if sums.readyXP > 0 then
+			local ready = FormatNumber(sums.readyXP)
+			return { ready .. " XP", ready }
+		elseif sums.readyMoney > 0 then
+			return { FormatMoney(sums.readyMoney) }
+		end
+		return nil
+	end
+	if sums.xp > 0 then
+		local total = FormatNumber(sums.xp)
+		if sums.ready > 0 then
+			local ready = FormatNumber(sums.readyXP)
+			return { ready .. GREY .. " / " .. total .. " XP|r", ready .. GREY .. " / " .. total .. "|r" }
+		end
+		return { GREY .. total .. " XP|r", GREY .. total .. "|r" }
+	elseif sums.money > 0 then
+		if sums.ready > 0 then
+			return { MoneyPair(sums.readyMoney, sums.money), FormatMoney(sums.readyMoney) }
+		end
+		return { GREY .. FormatMoney(sums.money) .. "|r" }
+	end
+end
+
+local function RefreshHeaders(byHeader)
+	HideHeaderLabels()
+	-- off: our frame goes away too (with it off at login it's never created);
+	-- the headers themselves are never changed, so they are Blizzard's as they were
+	if not (enabled and TurnInTotalsDB.showHeaderXP) then
+		if overlay then overlay:Hide() end
+		return
+	end
+	local pool = QuestScrollFrame and QuestScrollFrame.headerFramePool
+	if not pool then return end
+
+	if not overlay then
+		overlay = CreateFrame("Frame", nil, QuestScrollFrame)
+		overlay:SetAllPoints(QuestScrollFrame)
+		overlay:SetClipsChildren(true) -- labels of zones scrolled out of view stay hidden
+	end
+	overlay:Show()
+	overlay:SetFrameLevel(QuestScrollFrame:GetFrameLevel() + 20)
+
+	local used = 0
+	for header in pool:EnumerateActive() do
+		local sums = byHeader[header.questLogIndex]
+		local collapse = header.CollapseButton
+		local texts = sums and collapse and header:IsShown() and HeaderTexts(sums)
+		if texts then
+			used = used + 1
+			local fs = HeaderLabel(used)
+			fs:SetPoint("RIGHT", collapse, "LEFT", -6, 0)
+			local fits = false
+			for _, text in ipairs(texts) do
+				fs:SetText(text)
+				fits = Fits(header, collapse, fs)
+				if fits then break end
+			end
+			fs:SetShown(fits) -- a long zone name wins
+		end
+	end
+end
+
+local function Plural(n)
+	return n == 1 and L.quest or L.quests
+end
+
+-- the line's texts: title, first values row, second values row (or nil)
+--   ready only:   "Ready to turn in (5 quests)"        / "15,450 XP   1g 63s 75c"
+--   with total:   "Ready to turn in (5 of 34 quests)"  / "15,450 / 164,575 XP" / "1g 63s 75c / 23g 80s 70c"
+local function LineTexts(r, withTotal)
+	if not withTotal then
+		return ("%s (%d %s)"):format(L.label, r.count, Plural(r.count)),
+			Rewards(r.xp, r.money, r.pending and "..." or "-")
+	end
+	local title = ("%s (%d %s %d %s)"):format(L.label, r.count, L.of, r.allCount, Plural(r.allCount))
+	if r.allXP > 0 then
+		return title, XPPair(r.xp, r.allXP), r.allMoney > 0 and MoneyPair(r.money, r.allMoney) or nil
+	elseif r.allMoney > 0 then
+		return title, MoneyPair(r.money, r.allMoney)
+	end
+	return title, "-"
 end
 
 local function Refresh()
 	if not (enabled and line) then return end
-	local count, xp, money, pending, list = Collect()
-	line.quests = list
+	local r = Collect()
+	line.quests = r.list
+	RefreshHeaders(r.byHeader)
 
-	if count > 0 then
-		line.Label:SetFormattedText("%s (%d %s)", L.label, count, count == 1 and L.quest or L.quests)
-		line.Value:SetText(Rewards(xp, money, pending and "..." or "-"))
-		if not line:IsShown() then
-			line:Show()
-			ShiftList(ROW_HEIGHT)
-		end
+	-- with the total option the line also shows when nothing is ready yet
+	local withTotal = TurnInTotalsDB.showSummaryTotal and r.allCount > 0
+	if r.count > 0 or withTotal then
+		local title, values, more = LineTexts(r, withTotal)
+		line.Label:SetText(title)
+		line.Value:SetText(values)
+		line.More:SetText(more)
+		line.More:SetShown(more ~= nil)
+		local height = more and ROW_HEIGHT_TOTAL or ROW_HEIGHT
+		line:SetHeight(height)
+		line:Show()
+		ShiftList(height)
 		if GameTooltip:IsOwned(line) then ShowTooltip() end
 	elseif line:IsShown() then
 		line:Hide()
@@ -141,10 +341,13 @@ local function Refresh()
 	end
 end
 
-local function CreateLine(parent)
-	line = CreateFrame("Frame", nil, parent)
-	line:SetPoint("TOPLEFT", 0, 0)
-	line:SetPoint("TOPRIGHT", 0, 0)
+-- a child of the quest list's scroll frame, so it hides with it (quest details,
+-- campaign overview), but placed at the top of the quests panel, above the search box
+local function CreateLine()
+	local panel = QuestMapFrame.QuestsFrame
+	line = CreateFrame("Frame", nil, QuestScrollFrame)
+	line:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
+	line:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
 	line:SetHeight(ROW_HEIGHT)
 	line:Hide()
 
@@ -161,16 +364,26 @@ local function CreateLine(parent)
 	line.Value:SetJustifyH("LEFT")
 	line.Value:SetWordWrap(false)
 
+	-- with the total option, gold gets a row of its own ("ready / total" is longer)
+	line.More = line:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	line.More:SetPoint("TOPLEFT", line.Value, "BOTTOMLEFT", 0, -4)
+	line.More:SetPoint("RIGHT", -4, 0)
+	line.More:SetJustifyH("LEFT")
+	line.More:SetWordWrap(false)
+	line.More:Hide()
+
 	line:EnableMouse(true)
 	line:SetScript("OnEnter", ShowTooltip)
 	line:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	line:SetScript("OnMouseUp", function(_, button)
+		if button == "RightButton" then OpenOptions() end
+	end)
 end
 
 local function Install()
-	local parent = QuestMapFrame and QuestMapFrame.QuestsFrame
-	if not (parent and QuestScrollFrame) then return end
+	if not (QuestMapFrame and QuestMapFrame.QuestsFrame and QuestScrollFrame) then return end
 	if not original then original = SaveAnchors(QuestScrollFrame) end
-	if not line then CreateLine(parent) end
+	if not line then CreateLine() end
 	enabled = true
 	if not hooked then
 		hooksecurefunc("QuestLogQuests_Update", Refresh)
@@ -181,6 +394,8 @@ end
 
 local function Uninstall()
 	enabled = false
+	HideHeaderLabels()
+	if overlay then overlay:Hide() end
 	if line and line:IsShown() then
 		line:Hide()
 		ShiftList(0)
@@ -196,15 +411,40 @@ end
 -- Options panel (Esc > Options > AddOns > Turn-in Totals)
 --------------------------------------------------------------------------------
 
+local optionsCategory
+
 local function BuildOptions()
 	if not (Settings and Settings.RegisterVerticalLayoutCategory and Settings.RegisterProxySetting) then return end
 	local category = Settings.RegisterVerticalLayoutCategory("Turn-in Totals")
+	optionsCategory = category
 	local varType = Settings.VarType and Settings.VarType.Boolean or "boolean"
 	local setting = Settings.RegisterProxySetting(category, "TurnInTotals_showInQuestLog", varType,
 		L.optionName, true,
 		function() return TurnInTotalsDB.showInQuestLog end,
 		SetEnabled)
-	Settings.CreateCheckbox(category, setting, L.optionTooltip)
+	local main = Settings.CreateCheckbox(category, setting, L.optionTooltip)
+
+	-- a checkbox indented under `parent`, greyed out while `active()` is false
+	local function SubOption(key, name, tooltip, default, parent, active)
+		local sub = Settings.RegisterProxySetting(category, "TurnInTotals_" .. key, varType, name, default,
+			function() return TurnInTotalsDB[key] end,
+			function(value)
+				TurnInTotalsDB[key] = value and true or false
+				Refresh()
+			end)
+		local initializer = Settings.CreateCheckbox(category, sub, tooltip)
+		if initializer and parent and initializer.SetParentInitializer then
+			initializer:SetParentInitializer(parent, active)
+		end
+		return initializer
+	end
+
+	local function On() return TurnInTotalsDB.showInQuestLog end
+	SubOption("showSummaryTotal", L.summaryTotalName, L.summaryTotalTooltip, false, main, On)
+	local zones = SubOption("showHeaderXP", L.headerOptionName, L.headerOptionTooltip, true, main, On)
+	SubOption("showZoneTotal", L.zoneTotalName, L.zoneTotalTooltip, true, zones,
+		function() return TurnInTotalsDB.showInQuestLog and TurnInTotalsDB.showHeaderXP end)
+
 	Settings.RegisterAddOnCategory(category)
 end
 
@@ -215,6 +455,10 @@ events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_LOGIN" then
 		TurnInTotalsDB = TurnInTotalsDB or {}
 		if TurnInTotalsDB.showInQuestLog == nil then TurnInTotalsDB.showInQuestLog = true end
+		if TurnInTotalsDB.showHeaderXP == nil then TurnInTotalsDB.showHeaderXP = true end
+		if TurnInTotalsDB.showSummaryTotal == nil then TurnInTotalsDB.showSummaryTotal = false end
+		if TurnInTotalsDB.showZoneTotal == nil then TurnInTotalsDB.showZoneTotal = true end
+		TurnInTotalsDB.showTotals = nil -- one option for both, only in a development build
 		pcall(BuildOptions)
 		if TurnInTotalsDB.showInQuestLog then Install() end
 	elseif enabled and QuestMapFrame and QuestMapFrame:IsVisible() then
@@ -222,9 +466,31 @@ events:SetScript("OnEvent", function(_, event)
 	end
 end)
 
+local function Print(text)
+	print("|cffffd100Turn-in Totals|r: " .. text)
+end
+
+-- the game's options panel is protected while fighting
+-- (assigns the local declared above the line, used by its right-click)
+function OpenOptions()
+	if not (optionsCategory and Settings and Settings.OpenToCategory) then
+		Print(L.noOptions)
+	elseif InCombatLockdown and InCombatLockdown() then
+		Print(L.combat)
+	else
+		local id = optionsCategory.GetID and optionsCategory:GetID() or optionsCategory.ID
+		if not pcall(Settings.OpenToCategory, id) then Print(L.noOptions) end
+	end
+end
+
+-- /tit opens the options; /tit totals prints the same texts as the line at the top
 SLASH_TURNINTOTALS1 = "/tit"
-SlashCmdList.TURNINTOTALS = function()
-	local count, xp, money = Collect()
-	print(("|cffffd100Turn-in Totals|r: %d %s, %s XP, %s"):format(
-		count, count == 1 and L.quest or L.quests, FormatNumber(xp), FormatMoney(money)))
+SlashCmdList.TURNINTOTALS = function(msg)
+	if (msg or ""):lower():match("^%s*totals?%s*$") then
+		local r = Collect()
+		local title, values, more = LineTexts(r, TurnInTotalsDB and TurnInTotalsDB.showSummaryTotal and r.allCount > 0)
+		Print(("%s: %s%s"):format(title, values, more and ("   " .. more) or ""))
+	else
+		OpenOptions()
+	end
 end

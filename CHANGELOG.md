@@ -2,7 +2,23 @@
 
 All notable changes to Turn-in Totals are listed here.
 
-## Unreleased
+## 1.2.0
+
+- Next to the + / - of each zone in the quest log, its XP: the quests ready to turn in (white) and
+  all its quests (grey), like "2,800 / 6,300 XP"; only the grey total when nothing there is ready.
+  Gold when the quests give no XP. Shortened, or left out, when the zone name is too long to fit.
+- New option "XP next to each zone" (on by default). Off, the zones are left exactly as the game
+  shows them: the addon never changes them, its numbers sit in a frame of its own.
+- Under it, the option "Total of each zone" (on by default). Off, a zone shows only the XP of its
+  quests that are ready, and nothing when none is.
+- New option "Total in the summary" (off by default). On, the line at the top also shows the total
+  of all the quests in your log, as "ready / total" with the total in grey: "Ready to turn in (5 of
+  34 quests)", "15,450 / 164,575 XP" and the gold on a row of its own; and it shows even when
+  nothing is ready yet.
+- Right-click the line at the top to open the options (its tooltip says so).
+- `/tit` now opens the options. The totals are printed in the chat with `/tit totals` (with the
+  total of all quests when "Total in the summary" is on).
+- The totals line now hides together with the quest list (quest details, campaign overview).
 
 ## 1.1.0
 

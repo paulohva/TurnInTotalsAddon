@@ -7,7 +7,7 @@ Thanks for helping out! Bug reports, ideas and pull requests are all welcome.
 Open an issue and include:
 
 - what you did, what you expected, and what happened instead;
-- the output of `/tit`;
+- the output of `/tit totals`;
 - the full Lua error text, if there was one ([BugSack](https://www.curseforge.com/wow/addons/bugsack) makes this easy).
 
 ## Development setup
@@ -40,7 +40,9 @@ Open an issue and include:
 - **Taint:** Blizzard code must never read a value the addon wrote. The line is the addon's own
   frame, not a child of the quest list's layout; room is made only by moving the list's scroll frame
   (geometry doesn't spread taint). An earlier version that put the line inside the list's layout got
-  "TurnInTotals tried to perform a blocked action" on the world map.
+  "TurnInTotals tried to perform a blocked action" on the world map. The XP next to each zone works
+  the same way: the zone headers are Blizzard's pooled buttons and are never changed; the numbers are
+  font strings in the addon's own frame, only anchored next to each header's + / -.
 - **One change per pull request**, with a short description of what it does and how you tested it
   in game.
 - **Changelog:** add a line under *Unreleased* in `CHANGELOG.md`.

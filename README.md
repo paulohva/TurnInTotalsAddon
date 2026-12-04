@@ -10,7 +10,8 @@ Ready to turn in (6 quests)
 
 - Hover over the line for the list of those quests, each with its own XP and gold.
 - Next to the + / - of each zone, its XP: ready to turn in (white) / all its quests (grey), like
-  "2,800 / 6,300 XP".
+  "2,800 / 6,300 XP". When a zone's name leaves no room for it, it's in the menu you get by
+  right-clicking the line.
 - Counts every quest in your log that is ready to turn in, whatever the search box shows.
 - Shows nothing when no quest is ready. At the maximum level only the gold shows.
 - Doesn't touch the quest list itself: the line sits above the search box, and the list moves down
@@ -18,7 +19,7 @@ Ready to turn in (6 quests)
 
 ## Options
 
-Options > AddOns > Turn-in Totals (or right-click the line at the top, or type `/tit`):
+Options > AddOns > Turn-in Totals (or type `/tit`, or right-click the line at the top):
 
 - **Show in the quest log** (on by default). Turned off, the line goes away at once; after a
   `/reload` with it off, the addon doesn't touch the quest log at all.

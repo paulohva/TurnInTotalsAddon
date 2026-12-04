@@ -2,6 +2,13 @@
 
 All notable changes to Turn-in Totals are listed here.
 
+## 1.2.1
+
+- Zones whose name leaves no room for their XP next to the + / - are no longer left without it:
+  right-click the line at the top for a menu with those zones and their XP, and Options. With every
+  zone's XP in place, right-click still opens the options straight away; the line's tooltip says
+  which.
+
 ## 1.2.0
 
 - Next to the + / - of each zone in the quest log, its XP: the quests ready to turn in (white) and

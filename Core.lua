@@ -10,15 +10,18 @@ local L = {
 	optionName = "Show in the quest log",
 	optionTooltip = "Shows the total XP and gold of the quests ready to turn in at the top of the quest log.\n\nOff: the line leaves right away. After a /reload with it off, the addon doesn't touch the quest log at all.",
 	headerOptionName = "XP next to each zone",
-	headerOptionTooltip = "Next to the + / - of each zone in the quest log, the XP of its quests that are ready to turn in.",
+	headerOptionTooltip = "Next to the + / - of each zone in the quest log, the XP of its quests that are ready to turn in. When the zone name leaves no room, its XP is in the menu you get by right-clicking the line at the top.",
 	of = "of",
 	combat = "The options can't be opened in combat. Try again after the fight.",
 	noOptions = "This game version has no options panel for addons.",
 	rightClick = "Right-click: options",
+	rightClickZones = "Right-click: zones with no room, options",
+	options = "Options",
 	summaryTotalName = "Total in the summary",
 	summaryTotalTooltip = "At the top of the quest log, \"ready / total\": the quests, XP and gold ready to turn in, and in grey those of all your quests.",
 	zoneTotalName = "Total of each zone",
 	zoneTotalTooltip = "Next to each zone, \"ready / total\": the XP of its ready quests and, in grey, of all its quests. Zones with nothing ready show their total.",
+	unfitZones = "Zones with no room for their XP",
 }
 if GetLocale() == "ptBR" then
 	L.label = "Prontas para entregar"
@@ -27,15 +30,18 @@ if GetLocale() == "ptBR" then
 	L.optionName = "Mostrar no registro de missões"
 	L.optionTooltip = "Mostra o total de XP e ouro das missões prontas para entregar no topo do registro de missões.\n\nDesligado: a linha sai na hora. Depois de um /reload com a opção desligada, o addon não mexe mais no registro de missões."
 	L.headerOptionName = "XP ao lado de cada zona"
-	L.headerOptionTooltip = "Ao lado do + / - de cada zona do registro de missões, a XP das missões dessa zona que estão prontas para entregar."
+	L.headerOptionTooltip = "Ao lado do + / - de cada zona do registro de missões, a XP das missões dessa zona que estão prontas para entregar. Quando o nome da zona não deixa espaço, a XP dela fica no menu do botão direito na linha do topo."
 	L.of = "de"
 	L.combat = "As opções não podem ser abertas em combate. Tente de novo depois da luta."
 	L.noOptions = "Esta versão do jogo não tem painel de opções para addons."
 	L.rightClick = "Botão direito: opções"
+	L.rightClickZones = "Botão direito: zonas sem espaço e opções"
+	L.options = "Opções"
 	L.summaryTotalName = "Total no resumo"
 	L.summaryTotalTooltip = "No topo do registro de missões, \"prontas / total\": as missões, a XP e o ouro prontos para entregar e, em cinza, os de todas as suas missões."
 	L.zoneTotalName = "Total de cada zona"
 	L.zoneTotalTooltip = "Ao lado de cada zona, \"prontas / total\": a XP das missões prontas e, em cinza, de todas as missões dela. Zonas sem nada pronto mostram o total."
+	L.unfitZones = "Zonas sem espaço para a XP"
 end
 
 local function Call(fn, ...)
@@ -59,13 +65,14 @@ local function Collect()
 	local count, xp, money, pending = 0, 0, 0, false
 	local allCount, allXP, allMoney = 0, 0, 0
 	local list, byHeader = {}, {}
-	local header
+	local header, headerTitle
 	local numEntries = Call(C_QuestLog.GetNumQuestLogEntries) or 0
 	for index = 1, numEntries do
 		local info = Call(C_QuestLog.GetInfo, index)
 		local questID = info and info.questID
 		if info and info.isHeader then
 			header = info.questLogIndex or index
+			headerTitle = info.title
 		elseif questID and questID > 0 and not info.isHidden and not info.isTask then
 			local ready = IsReady(questID)
 			if HaveQuestRewardData and not Call(HaveQuestRewardData, questID) then
@@ -80,7 +87,7 @@ local function Collect()
 
 			local sums
 			if header then
-				sums = byHeader[header] or { xp = 0, money = 0, readyXP = 0, readyMoney = 0, ready = 0 }
+				sums = byHeader[header] or { title = headerTitle, xp = 0, money = 0, readyXP = 0, readyMoney = 0, ready = 0 }
 				sums.xp = sums.xp + questXP
 				sums.money = sums.money + questMoney
 				byHeader[header] = sums
@@ -160,6 +167,10 @@ local function Rewards(xp, money, empty)
 	return table.concat(parts, "   ")
 end
 
+-- zones whose XP doesn't fit next to their name (filled by RefreshHeaders, in log order):
+-- { index = header's log index, title = zone name, text = what the label would show }
+local unfitZones = {}
+
 -- the finished quests, each with its own rewards, and the right-click hint;
 -- to the left of the row, over the map
 local function ShowTooltip()
@@ -174,11 +185,25 @@ local function ShowTooltip()
 		GameTooltip:AddDoubleLine(title, Rewards(q.xp, q.money, ""), color.r, color.g, color.b, 1, 1, 1)
 	end
 	if #quests > 0 then GameTooltip:AddLine(" ") end
-	GameTooltip:AddLine(L.rightClick, 0.5, 0.8, 1)
+	GameTooltip:AddLine(#unfitZones > 0 and L.rightClickZones or L.rightClick, 0.5, 0.8, 1)
 	GameTooltip:Show()
 end
 
 local OpenOptions -- defined with the options panel, below
+
+-- right-click on the line: the zones with no room for their XP next to their name,
+-- then the options; with every zone's XP in place, straight to the options
+local function ShowMenu()
+	if #unfitZones == 0 or not (MenuUtil and MenuUtil.CreateContextMenu) then return OpenOptions() end
+	MenuUtil.CreateContextMenu(line, function(_, root)
+		root:CreateTitle(L.unfitZones)
+		for _, zone in ipairs(unfitZones) do
+			root:CreateTitle(zone.title .. "   " .. zone.text, HIGHLIGHT_FONT_COLOR)
+		end
+		root:CreateDivider()
+		root:CreateButton(L.options, function() OpenOptions() end)
+	end)
+end
 
 --------------------------------------------------------------------------------
 -- XP next to each zone header. The headers are Blizzard's pooled buttons, so
@@ -258,6 +283,7 @@ end
 
 local function RefreshHeaders(byHeader)
 	HideHeaderLabels()
+	unfitZones = {}
 	-- off: our frame goes away too (with it off at login it's never created);
 	-- the headers themselves are never changed, so they are Blizzard's as they were
 	if not (enabled and TurnInTotalsDB.showHeaderXP) then
@@ -290,9 +316,13 @@ local function RefreshHeaders(byHeader)
 				fits = Fits(header, collapse, fs)
 				if fits then break end
 			end
-			fs:SetShown(fits) -- a long zone name wins
+			fs:SetShown(fits) -- a long zone name wins: its XP goes to the line's right-click menu
+			if not fits then
+				table.insert(unfitZones, { index = header.questLogIndex, title = sums.title or "?", text = texts[1] })
+			end
 		end
 	end
+	table.sort(unfitZones, function(a, b) return a.index < b.index end)
 end
 
 local function Plural(n)
@@ -376,7 +406,7 @@ local function CreateLine()
 	line:SetScript("OnEnter", ShowTooltip)
 	line:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	line:SetScript("OnMouseUp", function(_, button)
-		if button == "RightButton" then OpenOptions() end
+		if button == "RightButton" then ShowMenu() end
 	end)
 end
 

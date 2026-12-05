@@ -2,6 +2,13 @@
 
 All notable changes to Turn-in Totals are listed here.
 
+## 1.2.2
+
+- Fixed the game freezing when opening the world map / quest log, with "Core.lua: C stack overflow"
+  errors: loading a quest's rewards could refresh the totals from inside the refresh that asked for
+  them, over and over. Quest data is now asked for once per quest, and the refresh it sets off runs
+  on the next frame.
+
 ## 1.2.1
 
 - Zones whose name leaves no room for their XP next to the + / - are no longer left without it:

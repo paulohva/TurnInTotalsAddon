@@ -55,6 +55,10 @@ local function IsReady(questID)
 	return Call(C_QuestLog.IsComplete, questID) and true or false
 end
 
+-- quests whose data we already asked the game for: asked once each, since the answer
+-- (QUEST_DATA_LOAD_RESULT) can come back inside the request itself and refreshes again
+local requested = {}
+
 -- One pass over the whole log (ignores the search box filter and collapsed zones):
 --   count, xp, money   the ready quests
 --   pending            a ready quest's rewards aren't loaded yet
@@ -77,7 +81,10 @@ local function Collect()
 			local ready = IsReady(questID)
 			if HaveQuestRewardData and not Call(HaveQuestRewardData, questID) then
 				if ready then pending = true end
-				Call(C_QuestLog.RequestLoadQuestByID, questID)
+				if not requested[questID] then
+					requested[questID] = true
+					Call(C_QuestLog.RequestLoadQuestByID, questID)
+				end
 			end
 			local questXP = Call(GetQuestLogRewardXP, questID) or 0
 			local questMoney = Call(GetQuestLogRewardMoney, questID) or 0
@@ -346,8 +353,19 @@ local function LineTexts(r, withTotal)
 	return title, "-"
 end
 
+local refreshing -- a Refresh is running: anything it sets off (events, the list's update) waits
+
+local DoRefresh
+
 local function Refresh()
-	if not (enabled and line) then return end
+	if refreshing or not (enabled and line) then return end
+	refreshing = true
+	local ok, err = pcall(DoRefresh)
+	refreshing = false
+	if not ok then geterrorhandler()(err) end
+end
+
+function DoRefresh()
 	local r = Collect()
 	line.quests = r.list
 	RefreshHeaders(r.byHeader)
@@ -478,10 +496,18 @@ local function BuildOptions()
 	Settings.RegisterAddOnCategory(category)
 end
 
+-- quest data arriving: one refresh on the next frame for all of it, never from inside
+-- the request that asked for it (that recursed until "C stack overflow" on opening the map)
+local queued
+local function RefreshQueued()
+	queued = false
+	if enabled and QuestMapFrame and QuestMapFrame:IsVisible() then Refresh() end
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("QUEST_DATA_LOAD_RESULT")
-events:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", function(_, event, _, success)
 	if event == "PLAYER_LOGIN" then
 		TurnInTotalsDB = TurnInTotalsDB or {}
 		if TurnInTotalsDB.showInQuestLog == nil then TurnInTotalsDB.showInQuestLog = true end
@@ -491,8 +517,9 @@ events:SetScript("OnEvent", function(_, event)
 		TurnInTotalsDB.showTotals = nil -- one option for both, only in a development build
 		pcall(BuildOptions)
 		if TurnInTotalsDB.showInQuestLog then Install() end
-	elseif enabled and QuestMapFrame and QuestMapFrame:IsVisible() then
-		Refresh()
+	elseif success and enabled and not queued and QuestMapFrame and QuestMapFrame:IsVisible() then
+		queued = true
+		C_Timer.After(0, RefreshQueued)
 	end
 end)
 

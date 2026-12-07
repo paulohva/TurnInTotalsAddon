@@ -2,6 +2,11 @@
 
 All notable changes to Turn-in Totals are listed here.
 
+## 1.2.4
+
+- The icon (in the game's AddOns list and in Zul's Toolkit's window) carries Zul's Toolkit's mark
+  in the bottom-right corner, as on CurseForge.
+
 ## 1.2.3
 
 - Part of [Zul's Toolkit](https://www.curseforge.com/wow/addons/zuls-toolkit), a set of small

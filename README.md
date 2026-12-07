@@ -1,5 +1,7 @@
 # Turn-in Totals
 
+*Part of [Zul's Toolkit](https://www.curseforge.com/wow/addons/zuls-toolkit), a set of small quality-of-life addons.*
+
 A small addon for **WoW: Forever**: at the top of the quest log, how many quests are ready to turn
 in and how much **XP** and **gold** they give together.
 
@@ -19,7 +21,8 @@ Ready to turn in (6 quests)
 
 ## Options
 
-Options > AddOns > Turn-in Totals (or type `/tit`, or right-click the line at the top):
+Options > AddOns > Turn-in Totals, or Zul's Toolkit > Turn-in Totals with [Zul's Toolkit](https://www.curseforge.com/wow/addons/zuls-toolkit) installed
+(or type `/tit`, or right-click the line at the top):
 
 - **Show in the quest log** (on by default). Turned off, the line goes away at once; after a
   `/reload` with it off, the addon doesn't touch the quest log at all.

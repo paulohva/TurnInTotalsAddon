@@ -7,7 +7,8 @@
 ## X-License: MIT
 ## X-Website: https://github.com/paulohva/TurnInTotalsAddon
 ## X-Curse-Project-ID: 1826942
-## Category: Quests
+## Category: Zul's Toolkit
+## OptionalDeps: ZulsToolkit
 ## SavedVariables: TurnInTotalsDB
 ## IconTexture: Interface\AddOns\TurnInTotals\Media\Icon
 

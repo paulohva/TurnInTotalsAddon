@@ -463,7 +463,18 @@ local optionsCategory
 
 local function BuildOptions()
 	if not (Settings and Settings.RegisterVerticalLayoutCategory and Settings.RegisterProxySetting) then return end
-	local category = Settings.RegisterVerticalLayoutCategory("Turn-in Totals")
+	local category
+	-- under Zul's Toolkit's options when it's installed (it loads first: OptionalDeps in the
+	-- .toc), on its own page otherwise; the addon never needs the toolkit
+	local parent, nested = ZulsToolkit_SettingsCategory, false
+	if parent and Settings.RegisterVerticalLayoutSubcategory then
+		local ok, sub, subLayout = pcall(Settings.RegisterVerticalLayoutSubcategory, parent, "Turn-in Totals")
+		if ok and sub then
+			category = sub
+			nested = true
+		end
+	end
+	if not nested then category = Settings.RegisterVerticalLayoutCategory("Turn-in Totals") end
 	optionsCategory = category
 	local varType = Settings.VarType and Settings.VarType.Boolean or "boolean"
 	local setting = Settings.RegisterProxySetting(category, "TurnInTotals_showInQuestLog", varType,
@@ -493,7 +504,7 @@ local function BuildOptions()
 	SubOption("showZoneTotal", L.zoneTotalName, L.zoneTotalTooltip, true, zones,
 		function() return TurnInTotalsDB.showInQuestLog and TurnInTotalsDB.showHeaderXP end)
 
-	Settings.RegisterAddOnCategory(category)
+	if not nested then Settings.RegisterAddOnCategory(category) end
 end
 
 -- quest data arriving: one refresh on the next frame for all of it, never from inside

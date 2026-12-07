@@ -10,10 +10,10 @@ Ready to turn in (6 quests)
 8,935 XP   1g 23s 45c
 ```
 
-- Hover over the line for the list of those quests, each with its own XP and gold.
+- Click the line for a menu of those quests, each with its own XP and gold: pick one and it gets
+  the game's focus, and the quest list scrolls to it (opening its zone if needed).
 - Next to the + / - of each zone, its XP: ready to turn in (white) / all its quests (grey), like
-  "2,800 / 6,300 XP". When a zone's name leaves no room for it, it's in the menu you get by
-  right-clicking the line.
+  "2,800 / 6,300 XP". Left out when the zone's name leaves no room for it.
 - Counts every quest in your log that is ready to turn in, whatever the search box shows.
 - Shows nothing when no quest is ready. At the maximum level only the gold shows.
 - Doesn't touch the quest list itself: the line sits above the search box, and the list moves down

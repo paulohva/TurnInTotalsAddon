@@ -2,6 +2,16 @@
 
 All notable changes to Turn-in Totals are listed here.
 
+## 1.3.0
+
+- Click the line at the top for a menu of the quests ready to turn in. Pick one and the game's own
+  focus goes to it (selected in the log, pointed to on the map), and the quest list opens its zone
+  if needed and scrolls to it: no more scrolling to find it. Click it there for its details. The
+  XP and gold sit in two aligned columns.
+- The line's tooltip now only says what the clicks do: the list of quests is in the click menu.
+- Right-click the line goes straight to the options again. The menu of zones whose name leaves no
+  room for their XP is gone: their XP is simply left out, as before 1.2.1.
+
 ## 1.2.5
 
 - Zul's Toolkit's mark on the icon is bigger, the same as on CurseForge.

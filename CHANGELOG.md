@@ -2,6 +2,11 @@
 
 All notable changes to Turn-in Totals are listed here.
 
+## 1.3.1
+
+- In the game's AddOns list, with Zul's Toolkit installed, it's listed inside Zul's Toolkit (as Spoken's
+  modules are). It still works on its own: without the toolkit it's listed by itself.
+
 ## 1.3.0
 
 - Click the line at the top for a menu of the quests ready to turn in. Pick one and the game's own

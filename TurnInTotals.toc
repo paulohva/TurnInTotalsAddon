@@ -8,6 +8,7 @@
 ## X-Website: https://github.com/paulohva/TurnInTotalsAddon
 ## X-Curse-Project-ID: 1826942
 ## Category: Zul's Toolkit
+## Group: ZulsToolkit
 ## OptionalDeps: ZulsToolkit
 ## SavedVariables: TurnInTotalsDB
 ## IconTexture: Interface\AddOns\TurnInTotals\Media\Icon
